@@ -1,6 +1,8 @@
 # Jarvis Project Architecture and Flow
 
-This document explains the current architecture of the Jarvis project after the refactor, the purpose of each layer, how events move through the system, and how the design supports long-term growth.
+This document explains the current architecture of the Jarvis project
+after the refactor, the purpose of each layer, how events move through
+the system, and how the design supports long-term growth.
 
 ---
 
@@ -8,20 +10,21 @@ This document explains the current architecture of the Jarvis project after the 
 
 The project is now organized around a clean event-driven pipeline:
 
-1. **Detectors** listen for input from the outside world.
-2. **Raw events** are emitted in a normalized format.
-3. The **intent resolver** interprets those events.
-4. The **registry** decides which feature a resolved intent maps to.
-5. The **controller** executes the selected feature.
-6. **Services** provide reusable dependencies such as TTS or music playback.
+1.  **Detectors** listen for input from the outside world.
+2.  **Raw events** are emitted in a normalized format.
+3.  The **intent resolver** interprets those events.
+4.  The **registry** decides which feature a resolved intent maps to.
+5.  The **controller** executes the selected feature.
+6.  **Services** provide reusable dependencies such as TTS or music
+    playback.
 
-This is a major improvement over the original version, where:
+This is a major improvement over the original version, where: -
+`VoiceDetector` knew feature-specific command rules - `AppController`
+hardcoded feature routing - feature knowledge was spread across multiple
+files
 
-- `VoiceDetector` knew feature-specific command rules
-- `AppController` hardcoded feature routing
-- feature knowledge was spread across multiple files
-
-Now the system is easier to extend, easier to debug, and much better prepared for future AI-driven behavior.
+Now the system is easier to extend, easier to debug, and much better
+prepared for future AI-driven behavior.
 
 ---
 
@@ -61,52 +64,41 @@ flowchart TD
 
 ### 1. Input Layer
 
-The input layer is responsible for capturing live audio and passing it to the appropriate detectors.
+The input layer is responsible for capturing live audio and passing it
+to the appropriate detectors.
 
-Main component:
+Main component: - `InputListener`
 
-- `InputListener`
+Responsibilities: - Starts the live audio stream - Sends audio data to
+clap detection immediately - Queues audio chunks for voice processing on
+a background thread - Forwards detected events to the controller
+callback
 
-Responsibilities:
-
-- Starts the live audio stream
-- Sends audio data to clap detection immediately
-- Queues audio chunks for voice processing on a background thread
-- Forwards detected events to the controller callback
-
-This design is good because clap detection needs to be fast, while speech recognition is heavier and should not block audio capture.
+This design is good because clap detection needs to be fast, while
+speech recognition is heavier and should not block audio capture.
 
 ### 2. Detection Layer
 
-The detectors do only one job: identify something from the incoming signal.
+The detectors do only one job: identify something from the incoming
+signal.
 
 #### ClapDetector
 
-Responsible for:
+Responsible for: - measuring audio peaks - detecting clap timing -
+deciding when a double clap happened
 
-- measuring audio peaks
-- detecting clap timing
-- deciding when a double clap happened
-
-Output:
-
-- a raw `Event(type="double_clap", source="clap", ...)`
+Output: - a raw `Event(type="double_clap", source="clap", ...)`
 
 #### VoiceDetector
 
-Responsible for:
+Responsible for: - running speech recognition through Vosk - extracting
+recognized text from audio chunks
 
-- running speech recognition through Vosk
-- extracting recognized text from audio chunks
+Output: - a raw
+`Event(type="speech", source="voice", payload={"text": ...})`
 
-Output:
-
-- a raw `Event(type="speech", source="voice", payload={"text": ...})`
-
-Important design rule:
-
-- detectors should **not** decide which feature to run
-- detectors should only detect and emit raw events
+Important design rule: - detectors should **not** decide which feature
+to run - detectors should only detect and emit raw events
 
 That separation is one of the biggest improvements in the refactor.
 
@@ -126,49 +118,39 @@ Event(
 )
 ```
 
-Why this matters:
+Why this matters: - easier debugging - easy to attach metadata - safer
+scaling - allows timestamps, confidence scores, arguments, and future AI
+interpretation
 
-- easier debugging
-- easy to attach metadata
-- safer scaling
-- allows timestamps, confidence scores, arguments, and future AI interpretation
-
-Using plain strings works early, but it becomes limiting very quickly once the app becomes more intelligent.
+Using plain strings works early, but it becomes limiting very quickly
+once the app becomes more intelligent.
 
 ---
 
 ## 4. Intent Resolution Layer
 
-Main component:
+Main component: - `IntentResolver`
 
-- `IntentResolver`
+This layer takes raw events and decides what they mean in application
+terms.
 
-This layer takes raw events and decides what they mean in application terms.
+Examples: - `speech` event with text `"open youtube"` becomes a
+`feature_trigger` event for `open_youtube` - `double_clap` becomes a
+`feature_trigger` event for `startup`
 
-Examples:
+This layer is important because it decouples: - signal detection from -
+application meaning
 
-- `speech` event with text `"open youtube"` becomes a `feature_trigger` event for `open_youtube`
-- `double_clap` becomes a `feature_trigger` event for `startup`
-
-This layer is important because it decouples:
-
-- signal detection
-  from
-- application meaning
-
-That means the voice detector does not need to know anything about YouTube, startup, or any future features.
+That means the voice detector does not need to know anything about
+YouTube, startup, or any future features.
 
 ### Why this is powerful
 
 Today the resolver can use simple phrase matching.
 
-Later it can be upgraded to:
-
-- regex matching
-- fuzzy matching
-- multilingual normalization
-- confidence scoring
-- LLM or local AI intent extraction
+Later it can be upgraded to: - regex matching - fuzzy matching -
+multilingual normalization - confidence scoring - LLM or local AI intent
+extraction
 
 The rest of the app would not need to change much.
 
@@ -176,38 +158,28 @@ The rest of the app would not need to change much.
 
 ## 5. Registry Layer
 
-Main component:
+Main component: - `FeatureRegistry`
 
-- `FeatureRegistry`
+The registry is the single source of truth for: - what features exist -
+which voice phrases map to them - which raw event types map to them -
+the feature instances themselves
 
-The registry is the single source of truth for:
-
-- what features exist
-- which voice phrases map to them
-- which raw event types map to them
-- the feature instances themselves
-
-Example responsibilities:
-
-- register `startup`
-- register `open_youtube`
-- map `"open youtube"` to `open_youtube`
-- map `"double_clap"` to `startup`
+Example responsibilities: - register `startup` - register
+`open_youtube` - map `"open youtube"` to `open_youtube` - map
+`"double_clap"` to `startup`
 
 ### Why the registry matters
 
-Before the refactor, this knowledge was scattered:
-
-- some phrases were in config
-- some logic was in `VoiceDetector`
-- some routing was in `AppController`
+Before the refactor, this knowledge was scattered: - some phrases were
+in config - some logic was in `VoiceDetector` - some routing was in
+`AppController`
 
 Now everything feature-related can be managed from one place.
 
 That means adding a new feature should eventually become:
 
-1. create a feature class
-2. register it
+1.  create a feature class
+2.  register it
 
 No controller branching. No detector special cases.
 
@@ -215,95 +187,63 @@ No controller branching. No detector special cases.
 
 ## 6. Controller Layer
 
-Main component:
+Main component: - `AppController`
 
-- `AppController`
+The controller is now the orchestration layer, not the business logic
+layer.
 
-The controller is now the orchestration layer, not the business logic layer.
+Responsibilities: - create services - build the registry - construct the
+resolver - start the listener - receive raw events - pass them through
+the resolver - fetch the right feature from the registry - execute it
+safely
 
-Responsibilities:
-
-- create services
-- build the registry
-- construct the resolver
-- start the listener
-- receive raw events
-- pass them through the resolver
-- fetch the right feature from the registry
-- execute it safely
-
-This is a much better responsibility split than the earlier design, where the controller had hardcoded `if event == ...` logic.
+This is a much better responsibility split than the earlier design,
+where the controller had hardcoded `if event == ...` logic.
 
 ### Current execution idea
 
-The controller:
-
-1. receives a raw event from `InputListener`
-2. sends it to the `IntentResolver`
-3. gets back a resolved feature trigger event
-4. extracts `feature_name`
-5. asks the registry for the feature instance
-6. creates a `FeatureContext`
-7. executes the feature in a safe background thread
+The controller: 1. receives a raw event from `InputListener` 2. sends it
+to the `IntentResolver` 3. gets back a resolved feature trigger event 4.
+extracts `feature_name` 5. asks the registry for the feature instance 6.
+creates a `FeatureContext` 7. executes the feature in a safe background
+thread
 
 ---
 
 ## 7. Services Layer
 
-Main component:
-
-- `Services`
+Main component: - `Services`
 
 This is the shared dependency container.
 
-Example contents:
+Example contents: - TTS service - music service
 
-- TTS service
-- music service
+Why it exists: - prevents wiring dependencies everywhere manually -
+gives a clean place to add future shared utilities
 
-Why it exists:
+Future service examples: - browser service - application launcher - OS
+automation service - logger - AI service - memory/history service -
+notification service
 
-- prevents wiring dependencies everywhere manually
-- gives a clean place to add future shared utilities
-
-Future service examples:
-
-- browser service
-- application launcher
-- OS automation service
-- logger
-- AI service
-- memory/history service
-- notification service
-
-A service container keeps feature code cleaner and makes the system easier to evolve.
+A service container keeps feature code cleaner and makes the system
+easier to evolve.
 
 ---
 
 ## 8. Feature Layer
 
-Each feature should expose a standard interface, typically via a base feature contract.
+Each feature should expose a standard interface, typically via a base
+feature contract.
 
-Examples:
+Examples: - `StartupFeature` - `OpenYouTubeFeature`
 
-- `StartupFeature`
-- `OpenYouTubeFeature`
+Features are responsible for: - their own business logic - optional
+internal cooldowns - using services when needed
 
-Features are responsible for:
+Features should **not** care about: - microphone input - speech
+recognition details - how event routing works
 
-- their own business logic
-- optional internal cooldowns
-- using services when needed
-
-Features should **not** care about:
-
-- microphone input
-- speech recognition details
-- how event routing works
-
-They should only care about:
-
-- "I was triggered, now perform my action"
+They should only care about: - "I was triggered, now perform my action"
 
 That keeps the system modular.
 
@@ -367,22 +307,15 @@ sequenceDiagram
 
 ### Before
 
-The project worked, but the logic was tightly coupled:
-
-- detectors knew app behavior
-- controller knew every feature
-- config contained behavior-specific phrase lists
-- adding features required editing multiple places
+The project worked, but the logic was tightly coupled: - detectors knew
+app behavior - controller knew every feature - config contained
+behavior-specific phrase lists - adding features required editing
+multiple places
 
 ### After
 
-The system is much cleaner:
-
-- detectors detect
-- resolver resolves
-- registry maps
-- controller executes
-- features perform actions
+The system is much cleaner: - detectors detect - resolver resolves -
+registry maps - controller executes - features perform actions
 
 This makes the project more maintainable and scalable.
 
@@ -392,24 +325,18 @@ This makes the project more maintainable and scalable.
 
 ### Easier feature addition
 
-New feature workflow becomes much simpler:
-
-1. build feature class
-2. register feature
-3. optionally add phrases or raw event bindings
+New feature workflow becomes much simpler: 1. build feature class 2.
+register feature 3. optionally add phrases or raw event bindings
 
 ### Better debugging
 
-Because events are structured, you can inspect:
-
-- type
-- source
-- payload
-- resolved feature name
+Because events are structured, you can inspect: - type - source -
+payload - resolved feature name
 
 ### Easier future AI integration
 
-An AI layer can sit inside or alongside the resolver without rewriting detectors or features.
+An AI layer can sit inside or alongside the resolver without rewriting
+detectors or features.
 
 ### Better multilingual support
 
@@ -417,12 +344,8 @@ You can attach multiple phrases to each feature cleanly.
 
 ### Better testing
 
-Each layer can be tested independently:
-
-- detector tests
-- resolver tests
-- registry tests
-- feature tests
+Each layer can be tested independently: - detector tests - resolver
+tests - registry tests - feature tests
 
 ---
 
@@ -459,7 +382,8 @@ project/
     tray_app.py
 ```
 
-This structure keeps architecture explicit and scales well as the project grows.
+This structure keeps architecture explicit and scales well as the
+project grows.
 
 ---
 
@@ -467,88 +391,73 @@ This structure keeps architecture explicit and scales well as the project grows.
 
 ### 1. Central executor
 
-Instead of spawning raw threads for every feature trigger, introduce a small shared executor using `ThreadPoolExecutor`.
+Instead of spawning raw threads for every feature trigger, introduce a
+small shared executor using `ThreadPoolExecutor`.
 
-Benefit:
-
-- avoids thread explosion
-- gives more control over concurrency
+Benefit: - avoids thread explosion - gives more control over concurrency
 
 ### 2. Shared cooldown utility
 
 Move duplicate cooldown logic into a mixin or helper.
 
-Benefit:
-
-- less repeated feature code
-- consistent cooldown behavior
+Benefit: - less repeated feature code - consistent cooldown behavior
 
 ### 3. Better phrase resolution
 
-Improve the registry phrase matcher to support:
-
-- longest-match wins
-- regex
-- fuzzy matching
-- confidence
+Improve the registry phrase matcher to support: - longest-match wins -
+regex - fuzzy matching - confidence
 
 ### 4. Feature plugin loader
 
-Eventually, allow feature modules to self-register or be auto-discovered.
+Eventually, allow feature modules to self-register or be
+auto-discovered.
 
-Benefit:
-
-- less manual bootstrap wiring
-- cleaner scaling to many features
+Benefit: - less manual bootstrap wiring - cleaner scaling to many
+features
 
 ### 5. AI-backed resolver
 
-Add a fallback intent parser using an LLM or local model when direct phrase matching fails.
+Add a fallback intent parser using an LLM or local model when direct
+phrase matching fails.
 
-Benefit:
-
-- more natural voice interaction
-- flexible command interpretation
+Benefit: - more natural voice interaction - flexible command
+interpretation
 
 ### 6. Parameterized commands
 
 Evolve feature triggers to support arguments.
 
-Example:
+Example: - `"open youtube and search lo-fi"` - `"play AC DC"` -
+`"open vscode"`
 
-- `"open youtube and search lo-fi"`
-- `"play AC DC"`
-- `"open vscode"`
-
-This would likely extend the resolver to produce:
-
-- feature name
-- arguments
-- metadata
+This would likely extend the resolver to produce: - feature name -
+arguments - metadata
 
 ---
 
 ## Core Design Principles Going Forward
 
-1. **Detectors should detect, not decide**
-2. **The resolver should interpret**
-3. **The registry should be the source of truth**
-4. **The controller should orchestrate, not hardcode business logic**
-5. **Features should focus only on their actions**
-6. **Shared dependencies should live in services**
-7. **Events should stay structured**
+1.  **Detectors should detect, not decide**
+2.  **The resolver should interpret**
+3.  **The registry should be the source of truth**
+4.  **The controller should orchestrate, not hardcode business logic**
+5.  **Features should focus only on their actions**
+6.  **Shared dependencies should live in services**
+7.  **Events should stay structured**
 
-If these principles stay intact, the project can grow significantly without turning messy.
+If these principles stay intact, the project can grow significantly
+without turning messy.
 
 ---
 
 ## Practical Summary
 
-The project has moved from a small hardcoded assistant demo toward a real assistant architecture.
+The project has moved from a small hardcoded assistant demo toward a
+real assistant architecture.
 
 The most important shift is this:
 
-**You no longer build the app around conditions and special cases.  
+**You no longer build the app around conditions and special cases.\
 You build it around events, resolution, registration, and execution.**
 
 That is the foundation you want for a long-term Jarvis-style system.
@@ -567,4 +476,75 @@ Think of the system like this:
 - The **features** do the work
 - The **services** support them
 
-That is a clean, scalable architecture, and it gives you a strong base for future features, automation, and AI integration.
+That is a clean, scalable architecture, and it gives you a strong base
+for future features, automation, and AI integration.
+
+---
+
+## Actual Folder Structure (Current Project)
+
+```text
+project/
+│
+├── assets/
+│
+├── audio/
+│   ├── clap_detector.py
+│   ├── input_listener.py
+│   └── voice_detector.py
+│
+├── core/
+│   ├── bootstrap.py
+│   ├── executor.py
+│   ├── intent_resolver.py
+│   ├── models.py
+│   ├── registry.py
+│   └── services.py
+│
+├── features/
+│   ├── base.py
+│   ├── open_youtube_feature.py
+│   └── startup_feature.py
+│
+├── inputs/
+│   └── AC DC - Shoot To Thrill.mp3
+│
+├── services/
+│   ├── music_service.py
+│   └── tts_service.py
+│
+├── vosk-model-small-en-us-0.15/
+│
+├── venv/
+│
+├── app.py
+├── config.py
+├── controller.py
+├── main.py
+├── tray_app.py
+│
+├── architecture_flow.md
+├── README.md
+├── test_voices.py
+├── test.wav
+├── voice.wav
+└── .gitignore
+```
+
+---
+
+## Notes on Structure
+
+- **audio/** → All low-level input detection (clap + voice)
+- **core/** → Brain of the system (registry, resolver, models,
+  execution)
+- **features/** → Individual actions Jarvis can perform
+- **services/** → Shared utilities used by features (TTS, music, etc.)
+- **inputs/** → Media/resources used by features
+- **assets/** → UI-related resources (tray icon, etc.)
+- **root files** → Entry points, config, and app wiring
+
+This structure is already very close to a scalable assistant
+architecture.
+
+---

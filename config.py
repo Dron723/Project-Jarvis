@@ -12,10 +12,13 @@ TRIGGER_WORDS = [
     "daddy home",
     "daddy's home",
     "wake up, daddys home",
+    "wake up",
     "daddys home",
     "otvori youtube",
     "open youtube",
 ]
+
+YOUTUBE_VIDEO_URL = "https://www.youtube.com/watch?v=cJz6Oqm4UoY"
 
 VOSK_MODEL_PATH = resource_path("vosk-model-small-en-us-0.15")
 TRAY_ICON_PATH = resource_path("assets/tray_icon.ico")

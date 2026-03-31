@@ -2,6 +2,9 @@ from core.registry import FeatureRegistry, FeatureSpec
 from features.startup_feature import StartupFeature
 from features.open_youtube_feature import OpenYouTubeFeature
 
+from features.open_video_feature import OpenVideoFeature
+from config import YOUTUBE_VIDEO_URL
+
 def build_registry(services, welcome_text: str) -> FeatureRegistry:
     registry = FeatureRegistry()
 
@@ -35,6 +38,12 @@ def build_registry(services, welcome_text: str) -> FeatureRegistry:
             "youtube",
         ],
         description="Opens YouTube in browser"
+    ))
+
+
+    registry.register(FeatureSpec(
+        name="open_video",
+        feature=OpenVideoFeature(YOUTUBE_VIDEO_URL)
     ))
 
     return registry

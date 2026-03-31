@@ -1,7 +1,10 @@
 import threading
 import time
 
+# Listeners
 from audio.input_listener import InputListener
+from video.video_listener import VideoListener
+
 from services.tts_service import TTSService
 from services.music_service import MusicService
 from config import MP3_FILE, WELCOME_TEXT
@@ -24,6 +27,8 @@ class AppController:
         self.resolver = IntentResolver(self.registry)
 
         self.listener = InputListener(self.handle_event)
+
+        self.video_listener = VideoListener(self.handle_event)
 
     def handle_event(self, raw_event):
         print("⚡ Raw event:", raw_event)
@@ -59,9 +64,16 @@ class AppController:
             print(f"❌ Feature '{feature.name}' failed: {e}")
 
     def start_background(self):
+        # audio
         threading.Thread(target=self.listener.start, daemon=True).start()
+
+        # video
+        threading.Thread(target=self.video_listener.start, daemon=True).start()
 
     def stop(self):
         self.running = False
+
         self.listener.stop()
+        self.video_listener.stop()
+        
         time.sleep(0.5)

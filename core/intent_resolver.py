@@ -1,3 +1,5 @@
+from pygame import event
+
 from core.models import Event
 
 """
@@ -11,6 +13,8 @@ class IntentResolver:
         self.registry = registry
 
     def resolve(self, event: Event) -> Event | None:
+
+        # 🎤 SPEECH
         if event.type == "speech":
             text = event.payload.get("text", "")
             feature_name = self.registry.resolve_phrase(text)
@@ -26,7 +30,22 @@ class IntentResolver:
                     }
                 )
 
+        if event.type == "gesture":
+            gesture = event.payload.get("gesture")
+
+            if gesture == "hand_detected":
+                return Event(
+                    type="feature_trigger",
+                    source="intent_resolver",
+                    payload={
+                        "feature_name": "open_video",
+                        "source_event": event,
+                        "gesture": gesture,
+                    }
+                )
+
         feature_name = self.registry.resolve_event(event.type)
+
         if feature_name:
             return Event(
                 type="feature_trigger",
