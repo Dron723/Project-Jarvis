@@ -548,3 +548,162 @@ This structure is already very close to a scalable assistant
 architecture.
 
 ---
+
+# Jarvis Project Architecture and Flow (Updated)
+
+This document describes the current architecture of the Jarvis system,
+including audio input, video gesture recognition, and the event-driven
+pipeline that connects everything.
+
+---
+
+## Overview
+
+Jarvis is built around a **multi-modal event-driven architecture**.
+
+It supports:
+
+- 🎤 Audio input (clap + speech)
+- ✋ Video input (hand tracking + gestures)
+- 🧠 Intent resolution
+- 🧩 Feature execution
+
+---
+
+## High-Level Flow
+
+```mermaid
+flowchart TD
+    A[Microphone] --> B[Audio InputListener]
+    V[Camera] --> X[VideoListener]
+
+    B --> C[ClapDetector]
+    B --> D[VoiceDetector]
+
+    X --> Y[HandDetector]
+    Y --> Z[GestureDetector]
+
+    C --> E[Raw Event]
+    D --> E
+    Z --> E
+
+    E --> G[IntentResolver]
+    G --> H[Feature Trigger Event]
+
+    H --> I[FeatureRegistry]
+    I --> J[Resolved Feature]
+
+    J --> K[AppController]
+    K --> L[FeatureContext]
+    L --> M[Feature Execution]
+
+    M --> N[StartupFeature]
+    M --> O[OpenYouTubeFeature]
+    M --> P[OpenVideoFeature]
+```
+
+---
+
+## Core Architecture Layers
+
+### 1. Input Layer
+
+#### Audio Input
+
+- InputListener
+- Handles microphone and routes to detectors
+
+#### Video Input
+
+- VideoListener
+- Handles webcam frames and routes to gesture pipeline
+
+---
+
+### 2. Detection Layer
+
+Detectors only detect signals, they do NOT decide behavior.
+
+#### HandDetector
+
+- Uses MediaPipe
+- Outputs landmarks and presence
+
+#### GestureDetector
+
+- Detects gestures using landmarks
+- Uses smoothing and edge-trigger logic
+
+---
+
+## Gesture Detection Logic
+
+Gestures are **edge-triggered**:
+
+NO → YES = trigger\
+YES → YES = ignore\
+YES → NO = reset
+
+Example:
+
+open hand → nothing\
+fingers close → trigger\
+keep closed → no spam\
+open again → reset\
+close again → trigger
+
+---
+
+## Event Model
+
+All inputs produce structured events:
+
+Event(type, source, payload)
+
+---
+
+## Intent Resolver
+
+Maps raw events to feature triggers.
+
+Example:
+
+gesture: hand_detected → open_video\
+speech: "open youtube" → open_youtube
+
+---
+
+## Controller
+
+Coordinates execution: - receives events - resolves intent - executes
+features
+
+---
+
+## Features
+
+- StartupFeature
+- OpenYouTubeFeature
+- OpenVideoFeature
+
+---
+
+## Folder Structure
+
+project/ ├── audio/ ├── video/ ├── core/ ├── features/ ├── services/ ├──
+assets/ ├── inputs/ ├── main.py ├── controller.py ├── config.py
+
+---
+
+## Final Mental Model
+
+Microphone hears\
+Camera sees\
+Detectors recognize\
+Resolver understands\
+Controller executes\
+Features act
+
+---
+
+This is a scalable foundation for a Jarvis-style assistant.
