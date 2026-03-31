@@ -1,7 +1,12 @@
 import json
 import numpy as np
 from vosk import Model, KaldiRecognizer
-from config import VOSK_MODEL_PATH, TRIGGER_WORDS
+from config import VOSK_MODEL_PATH
+from core.models import Event
+
+"""
+VoiceDetector more reusable while the detector stays untouched
+"""
 
 class VoiceDetector:
     def __init__(self):
@@ -13,15 +18,14 @@ class VoiceDetector:
 
         if self.recognizer.AcceptWaveform(data_int16.tobytes()):
             result = json.loads(self.recognizer.Result())
-            text = result.get("text", "").lower()
+            text = result.get("text", "").lower().strip()
 
             if text:
                 print("🗣 Heard:", text)
-
-                if "youtube" in text:
-                    return "open_youtube"
-
-                if any(p in text for p in TRIGGER_WORDS):
-                    return "startup"
+                return Event(
+                    type="speech",
+                    source="voice",
+                    payload={"text": text}
+                )
 
         return None

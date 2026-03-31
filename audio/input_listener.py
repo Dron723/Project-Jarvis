@@ -37,6 +37,7 @@ class InputListener:
 
     def start(self):
         self.running = True
+
         threading.Thread(target=self.voice_worker, daemon=True).start()
 
         self.stream = sd.InputStream(

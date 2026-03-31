@@ -1,6 +1,11 @@
 import numpy as np
 import time
 from config import CLAP_THRESHOLD, CLAP_GAP_MIN, CLAP_GAP_MAX
+from core.models import Event
+
+"""
+ClapDetector listens to audio input and detects claps and returns an event
+"""
 
 class ClapDetector:
     def __init__(self):
@@ -21,12 +26,15 @@ class ClapDetector:
                     self.clap_count = 1
 
                 print(f"👉 Clap count: {self.clap_count}")
-
                 self.last_clap_time = now
 
                 if self.clap_count >= 2:
                     print("🔥 DOUBLE CLAP TRIGGERED")
                     self.clap_count = 0
-                    return "double_clap"
+                    return Event(
+                        type="double_clap",
+                        source="clap",
+                        payload={"peak": float(peak)}
+                    )
 
         return None
